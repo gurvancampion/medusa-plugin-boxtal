@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Medusa ${{ matrix.medusa }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The versions of `peerDependencies`. The first is the lockfile's.
+        medusa: [2.23.2, 2.25.2]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready --username=postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        if: matrix.medusa == '2.23.2'
+        run: pnpm install --frozen-lockfile
+      - name: Install with Medusa ${{ matrix.medusa }}
+        if: matrix.medusa != '2.23.2'
+        run: node scripts/use-medusa.mjs ${{ matrix.medusa }} && pnpm install --no-frozen-lockfile
+      - name: Lint
+        if: matrix.medusa == '2.23.2'
+        run: pnpm lint
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm test:integration
+      - name: Check the packed files
+        run: pnpm check:pack
