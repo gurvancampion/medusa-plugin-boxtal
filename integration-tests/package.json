@@ -1,0 +1,27 @@
+{
+  "name": "integration-tests",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A bare Medusa application with the plugin, for its integration tests.",
+  "license": "MIT",
+  "scripts": {
+    "test": "NODE_OPTIONS='--experimental-vm-modules --max-old-space-size=4096' jest --silent=false --runInBand --forceExit",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@medusajs/admin-sdk": "2.23.2",
+    "@medusajs/cli": "2.23.2",
+    "@medusajs/framework": "2.23.2",
+    "@medusajs/medusa": "2.23.2",
+    "@medusajs/test-utils": "2.23.2",
+    "@swc/core": "^1.16.31",
+    "@swc/jest": "^0.2.39",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.19.5",
+    "jest": "^30.5.2",
+    "medusa-plugin-boxtal": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^6.0.3"
+  }
+}
