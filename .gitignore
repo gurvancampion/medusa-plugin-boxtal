@@ -1,0 +1,22 @@
+# Dependencies
+node_modules
+.pnpm-store
+
+# Medusa build output and generated types
+.medusa
+.cache
+
+# The packed plugin
+*.tgz
+
+# Environment files: secrets live in untracked .env files.
+.env
+.env.*
+
+# Logs
+*.log
+
+# Editors and OS
+.idea
+.vscode
+.DS_Store

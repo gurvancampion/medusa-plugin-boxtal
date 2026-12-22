@@ -1,0 +1,25 @@
+# The plugin (this folder) and the bare Medusa application its integration tests run.
+# Medusa's admin dashboard needs these packages in the top-level node_modules
+# (https://docs.medusajs.com/learn/configurations/pnpm).
+publicHoistPattern:
+  - '*@medusajs/*'
+  - '@tanstack/react-query'
+  - react-i18next
+  - react-router-dom
+
+# Refuse to install or run on a Node version outside `engines`.
+engineStrict: true
+
+packages:
+  - integration-tests
+
+# Install scripts: allowed for the packages Medusa needs to build and run,
+# refused for optional native speed-ups it works without.
+allowBuilds:
+  '@medusajs/telemetry': true
+  '@parcel/watcher': false
+  '@swc/core': true
+  esbuild: true
+  msgpackr-extract: false
+  protobufjs: false
+  unrs-resolver: false

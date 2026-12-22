@@ -1,0 +1,105 @@
+{
+  "name": "medusa-plugin-boxtal",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "description": "Boxtal shipping for Medusa v2: a fulfilment provider for Boxtal's API v3, live checkout prices from Boxtal's API v1 quotation, a curated offer catalogue, and a local stand-in for Boxtal's API.",
+  "author": "gurvancampion",
+  "license": "MIT",
+  "homepage": "https://github.com/gurvancampion/medusa-plugin-boxtal#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gurvancampion/medusa-plugin-boxtal.git"
+  },
+  "bugs": {
+    "url": "https://github.com/gurvancampion/medusa-plugin-boxtal/issues"
+  },
+  "keywords": [
+    "medusa",
+    "medusa-plugin",
+    "medusa-v2",
+    "medusa-plugin-integration",
+    "medusa-plugin-shipping",
+    "boxtal",
+    "fulfillment",
+    "shipping"
+  ],
+  "exports": {
+    "./package.json": "./package.json",
+    "./boxtal": "./.medusa/server/src/boxtal/index.js",
+    "./stand-in": "./.medusa/server/src/stand-in/index.js",
+    "./workflows": "./.medusa/server/src/workflows/index.js",
+    "./.medusa/server/src/modules/*": "./.medusa/server/src/modules/*/index.js",
+    "./modules/*": "./.medusa/server/src/modules/*/index.js",
+    "./providers/*": "./.medusa/server/src/providers/*/index.js",
+    "./admin": {
+      "import": "./.medusa/server/src/admin/index.mjs",
+      "require": "./.medusa/server/src/admin/index.js",
+      "default": "./.medusa/server/src/admin/index.js"
+    },
+    "./*": "./.medusa/server/src/*.js"
+  },
+  "bin": {
+    "boxtal-stand-in": "./.medusa/server/src/stand-in/cli.js"
+  },
+  "files": [
+    ".medusa/server"
+  ],
+  "engines": {
+    "node": "^24.15.0"
+  },
+  "scripts": {
+    "build": "medusa plugin:build",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/admin/tsconfig.json && pnpm --filter integration-tests typecheck",
+    "test": "node --test",
+    "test:integration": "pnpm --filter integration-tests test",
+    "check:pack": "node scripts/check-pack.mjs",
+    "stand-in": "node .medusa/server/src/stand-in/cli.js",
+    "prepublishOnly": "medusa plugin:build && node scripts/check-pack.mjs"
+  },
+  "peerDependencies": {
+    "@medusajs/admin-sdk": "2.23.2 || 2.25.2",
+    "@medusajs/framework": "2.23.2 || 2.25.2",
+    "@medusajs/js-sdk": "2.23.2 || 2.25.2",
+    "@medusajs/medusa": "2.23.2 || 2.25.2",
+    "@medusajs/ui": "4.3.2 || 4.3.7 || 4.3.9",
+    "@tanstack/react-query": "5.107.1",
+    "react": "^19.3.1"
+  },
+  "peerDependenciesMeta": {
+    "@medusajs/js-sdk": {
+      "optional": true
+    },
+    "@medusajs/ui": {
+      "optional": true
+    },
+    "@tanstack/react-query": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@antfu/eslint-config": "^10.0.0",
+    "@medusajs/admin-sdk": "2.23.2",
+    "@medusajs/cli": "2.23.2",
+    "@medusajs/framework": "2.23.2",
+    "@medusajs/js-sdk": "2.23.2",
+    "@medusajs/medusa": "2.23.2",
+    "@medusajs/ui": "4.3.2",
+    "@swc/core": "^1.16.31",
+    "@tanstack/react-query": "5.107.1",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.17.0",
+    "prop-types": "^15.8.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.4"
+  }
+}
