@@ -14,13 +14,13 @@ import {
   BoxtalNoPriceError,
   BoxtalPickupPointError,
   BoxtalPickupPoints,
-  checkPickupSearch,
   deliveryAddressFingerprint,
   isAmount,
   offersServing,
   optionOffers,
   pickupMatchesAddress,
   pickupPointSnapshot,
+  pickupSearchFor,
   readPickupMethodData,
   toHomeOptionData,
   toOptionData,
@@ -188,8 +188,8 @@ export class BoxtalFulfillmentProviderService extends AbstractFulfillmentProvide
    * (`pickup_point_code`), the offer it was listed for (`offer_code`, one of
    * the option's offers serving the cart's country; needed only when there
    * are several) and, optionally, the place it searched around
-   * (`pickup_point_search: { postal_code?, city? }`, default the cart's
-   * address; the country is always the cart's). The offer's search is
+   * (`pickup_point_search: { street?, postal_code?, city? }`, default the
+   * cart's address, see `pickupSearchFor`; the country is always the cart's). The offer's search is
    * repeated without the cache, the exact code must be in Boxtal's answer,
    * and the data holds that offer, the point as Boxtal described it, that
    * search and the fingerprint of the cart's address
@@ -268,21 +268,16 @@ export class BoxtalFulfillmentProviderService extends AbstractFulfillmentProvide
     }
     const given = (data.pickup_point_search ?? {}) as Record<string, unknown>
     if (typeof given !== 'object' || Array.isArray(given))
-      throw new MedusaError(MedusaError.Types.INVALID_DATA, 'pickup_point_search must be an object with a postal_code and a city.')
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, 'pickup_point_search must be an object with a street, a postal_code and a city.')
     if (given.country_code !== undefined && String(given.country_code).trim().toLowerCase() !== country) {
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
         'A pickup point is chosen in the delivery address\'s country.',
       )
     }
-    const searched = given.postal_code !== undefined || given.city !== undefined
     let search: BoxtalPickupSearch
     try {
-      search = checkPickupSearch({
-        country_code: country,
-        postal_code: searched ? given.postal_code : address?.postal_code ?? undefined,
-        city: searched ? given.city : address?.city ?? undefined,
-      })
+      search = pickupSearchFor(given, address).search
     }
     catch (error) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, (error as Error).message)

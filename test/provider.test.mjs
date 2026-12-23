@@ -535,7 +535,12 @@ describe('the Boxtal provider', () => {
       assert.equal(data.pickup_point.address.country_code, 'fr')
       assert.equal(data.pickup_point.opening_hours.length, 7)
       assert.equal(data.pickup_point.distance_m, undefined)
-      assert.deepEqual(data.search, { country_code: 'fr', postal_code: '75004', city: 'Paris' })
+      assert.deepEqual(data.search, {
+        country_code: 'fr',
+        street: '10 rue Imaginaire',
+        postal_code: '75004',
+        city: 'Paris',
+      })
       assert.equal(data.address_fingerprint, deliveryAddressFingerprint(address))
       assert.deepEqual(Object.keys(data).sort(), [
         'address_fingerprint',
@@ -554,6 +559,7 @@ describe('the Boxtal provider', () => {
         countryIsoCode: ['FR'],
         postalCode: ['75004'],
         city: ['Paris'],
+        street: ['10 rue Imaginaire'],
       })
     })
 

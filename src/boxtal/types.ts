@@ -174,7 +174,9 @@ export interface ParcelPointByShippingOfferQuery {
   postalCode?: string
   /** Required where the country has none. */
   city?: string
+  /** The whole street line, house number included: Boxtal reads it there (`12 rue Imaginaire`, `Rathausstraße 15`). */
   street?: string
+  /** Ignored by Boxtal's test environment, which then searches around the middle of the street: never sent. */
   number?: string
 }
 
