@@ -350,11 +350,12 @@ export class BoxtalFulfillmentProviderService extends AbstractFulfillmentProvide
    * also names that offer (`boxtal_offer`, `BoxtalPricedOffer`) and, for an
    * option of several offers, lists those quoted, the cheapest first, each with
    * its amount (`boxtal_offers`). The amount
-   * depends on `data` through that offer code only; a caller's data for a home
-   * option that is not a home method's is ignored. Medusa prices a method it adds with
-   * what the caller sent, then again with the data stored
-   * (`validateFulfillmentData`'s) when it refreshes the cart's methods
-   * within the same request, so the amount kept is the stored offer's.
+   * depends on `data` through that offer code only. Medusa 2.25.2 prices a
+   * method it adds once, with what the caller sent, and keeps that amount
+   * (2.23.2 prices it again from the stored data in the same request): so an
+   * option of several offers is priced at the offer the caller names, the one
+   * `validateFulfillmentData` then stores or refuses. An option of one home
+   * offer stores its own whatever the caller names, and is priced at it.
    *
    * For a pickup offer, when `data` is a pickup method's data (Medusa passes
    * the stored method's data when it refreshes the cart's methods, after an
@@ -391,7 +392,7 @@ export class BoxtalFulfillmentProviderService extends AbstractFulfillmentProvide
     if (chosen && !pickupMatchesAddress(chosen, cart.shipping_address))
       return none
     const serving = offersServing(offers, cart.shipping_address?.country_code)
-    const named = namedOffer(offers[0]!.offer.deliveryType, data)
+    const named = namedOffer(optionData, offers[0]!.offer.deliveryType, data)
     const priced: ResolvedOptionOffer[] = named !== undefined ? serving.filter(entry => entry.offer.code === named) : serving
     if (!priced.length)
       return none
@@ -528,15 +529,15 @@ export class BoxtalFulfillmentProviderService extends AbstractFulfillmentProvide
 }
 
 /**
- * The offer a method's data was saved with, to be priced and booked as is:
- * any `offer_code` of a pickup option's data (the point's offer, which
- * `validateFulfillmentData` checks), and a home method's own
- * (`delivery_type: 'home'`, as `validateFulfillmentData` builds it).
+ * The offer a method's data names, to be priced and booked as is: the one it
+ * was saved with, or the one a caller asks for, which
+ * `validateFulfillmentData` checks. An option of one home offer sells that
+ * offer alone: only a saved home method (`delivery_type: 'home'`) names one.
  */
-function namedOffer(deliveryType: BoxtalOffer['deliveryType'], data: Record<string, unknown> | null | undefined): string | undefined {
+function namedOffer(optionData: Record<string, unknown>, deliveryType: BoxtalOffer['deliveryType'], data: Record<string, unknown> | null | undefined): string | undefined {
   if (typeof data?.offer_code !== 'string')
     return undefined
-  return deliveryType === 'pickup_point' || data.delivery_type === 'home' ? data.offer_code : undefined
+  return deliveryType === 'pickup_point' || optionData.offers !== undefined || data.delivery_type === 'home' ? data.offer_code : undefined
 }
 
 /**

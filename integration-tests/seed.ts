@@ -23,6 +23,9 @@ export const SENDER = {
 /** The offer a home delivery in France is sold with here: the first of the option, no live price being configured. */
 export const HOME_OFFER_CODE = 'MONR-DomicileFrance'
 
+/** The home option's other offer, which costs a buyer who chooses it more. */
+export const DEARER_HOME_OFFER = { offer_code: 'POFR-ColissimoAccess', fallback_amount: 8 }
+
 /** The first offer of the pickup-point option, whose points the tests choose. */
 export const PICKUP_OFFER_CODE = 'MONR-CpourToi'
 
@@ -100,7 +103,7 @@ export default async function seed({ container }: { container: MedusaContainer }
         price_type: 'calculated',
         provider_id: BOXTAL_PROVIDER_ID,
         type: { label: 'Standard delivery', description: 'Delivery to the buyer\'s address.', code: 'home_standard' },
-        data: { ...home, offers: [{ offer_code: HOME_OFFER_CODE, fallback_amount: 7 }, { offer_code: 'POFR-ColissimoAccess', fallback_amount: 8 }] },
+        data: { ...home, offers: [{ offer_code: HOME_OFFER_CODE, fallback_amount: 7 }, DEARER_HOME_OFFER] },
         rules: [...rules, { ...BOXTAL_AVAILABLE_RULE }],
       },
       {

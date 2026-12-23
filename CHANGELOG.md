@@ -22,6 +22,7 @@ Since the code was tried against Boxtal's test environment:
 
 - A purchase whose open connection broke with `EHOSTUNREACH` or `ENETUNREACH` was taken for one that was never sent, and could be bought again. It is now "to check with Boxtal". Only a failed name lookup or connection means that nothing was sent.
 - The check of the pickup point before a label is bought no longer fails because visitors search a lot, or because their searches made Boxtal ask to wait.
+- On Medusa 2.25.2, a buyer who chose one of the carriers of a home delivery option was charged the cheapest one's price. They are now charged the price of the carrier they chose.
 
 ### Known limits
 

@@ -79,6 +79,8 @@ export async function placeBoxtalOrder(shop: Shop, input: {
   products?: Measures[]
   address?: Record<string, string>
   payment?: 'captured' | 'authorized'
+  /** The home offer the buyer chooses, instead of the option's cheapest. */
+  homeOffer?: string
   /** A pickup point, chosen with the pickup-point option instead of the home one: its code, and the place it was found around when not the address. */
   pickup?: { code: string, search?: Record<string, string> }
 } = {}): Promise<PlacedOrder> {
@@ -97,7 +99,7 @@ export async function placeBoxtalOrder(shop: Shop, input: {
   const pickup = options.find((option: { type?: { code?: string } }) => option.type?.code === 'pickup_points')
   await api.post(`/store/carts/${cart.id}/shipping-methods`, input.pickup
     ? { option_id: pickup.id, data: { pickup_point_code: input.pickup.code, offer_code: PICKUP_OFFER_CODE, ...(input.pickup.search ? { pickup_point_search: input.pickup.search } : {}) } }
-    : { option_id: home.id }, storefront)
+    : { option_id: home.id, ...(input.homeOffer ? { data: { offer_code: input.homeOffer, offer_chosen: true } } : {}) }, storefront)
 
   const { data: { payment_collection: collection } } = await api.post('/store/payment-collections', { cart_id: cart.id }, storefront)
   await api.post(`/store/payment-collections/${collection.id}/payment-sessions`, { provider_id: 'pp_system_default' }, storefront)

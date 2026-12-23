@@ -7,7 +7,7 @@ import { standInParcelPointCode } from 'medusa-plugin-boxtal/stand-in'
 import { createAdminAndLogin } from '../helpers/admin'
 import { useBoxtal } from '../helpers/boxtal'
 import { answer, BOXTAL_BUYER_ADDRESS, BOXTAL_BUYER_EMAIL, boxtalRoutes, MEASURED_PRODUCT, placeBoxtalOrder } from '../helpers/order'
-import seed, { HOME_OFFER_CODE, PICKUP_OFFER_CODE, SENDER } from '../seed'
+import seed, { DEARER_HOME_OFFER, HOME_OFFER_CODE, PICKUP_OFFER_CODE, SENDER } from '../seed'
 
 jest.setTimeout(180_000)
 
@@ -214,6 +214,22 @@ medusaIntegrationTestRunner({
         expect([one.status, two.status]).toEqual([200, 200])
         expect(one.data.fulfillment.state).toBe('booked')
         expect(two.data.fulfillment.boxtal_order_id).toBe(one.data.fulfillment.boxtal_order_id)
+      })
+    })
+
+    // Medusa keeps the price it asked for when the option was set on the cart.
+    describe('a home carrier the buyer chooses', () => {
+      it('is charged its own price, not the cheapest one\'s, and is the one booked', async () => {
+        const { order, homeOptionId } = await placeBoxtalOrder(shop, { homeOffer: DEARER_HOME_OFFER.offer_code })
+        const { data: { order: stored } } = await api.get(`/store/orders/${order.id}?fields=*shipping_methods`, shop.storefront)
+        expect(stored.shipping_methods).toEqual([expect.objectContaining({
+          amount: DEARER_HOME_OFFER.fallback_amount,
+          data: expect.objectContaining({ offer_code: DEARER_HOME_OFFER.offer_code, offer_chosen: true }),
+        })])
+
+        const prepared = await prepare(order, homeOptionId)
+        await api.post(boxtalRoutes(order.id).purchase(prepared.id), {}, shop.admin)
+        expect(posts()[0]!.body).toMatchObject({ shippingOfferCode: DEARER_HOME_OFFER.offer_code })
       })
     })
 
