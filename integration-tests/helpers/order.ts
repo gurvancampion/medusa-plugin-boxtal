@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { PICKUP_OFFER_CODE } from '../seed'
 
 /** The runner's HTTP client, as far as these helpers use it. */
 interface Api {
@@ -35,7 +36,7 @@ export interface Measures { weight?: number, length?: number, width?: number, he
 export const MEASURED_PRODUCT: Measures = { weight: 800, length: 35, width: 25, height: 4 }
 
 /** A product at 45 EUR with one variant, one in stock, through the Admin API. Returns the variant's id. */
-async function createProduct({ api, admin }: Shop, measures: Measures): Promise<string> {
+export async function createProduct({ api, admin }: Shop, measures: Measures): Promise<string> {
   const suffix = randomUUID().slice(0, 8)
   const [{ data: { stores: [store] } }, { data: { shipping_profiles: [profile] } }] = await Promise.all([
     api.get('/admin/stores', admin),
@@ -60,8 +61,10 @@ async function createProduct({ api, admin }: Shop, measures: Measures): Promise<
 
 export interface PlacedOrder {
   order: { id: string, items: { id: string, quantity: number }[], [key: string]: any }
-  /** The Boxtal home option the cart chose. */
+  /** The Boxtal home option, the one chosen unless a pickup point was asked for. */
   homeOptionId: string
+  /** The Boxtal pickup-point option. */
+  pickupOptionId: string
   /** The completed cart the order came from. */
   cartId: string
 }
@@ -76,8 +79,8 @@ export async function placeBoxtalOrder(shop: Shop, input: {
   products?: Measures[]
   address?: Record<string, string>
   payment?: 'captured' | 'authorized'
-  /** A pickup point's code, chosen with the pickup-point option instead of the home one. */
-  pickupPointCode?: string
+  /** A pickup point, chosen with the pickup-point option instead of the home one: its code, and the place it was found around when not the address. */
+  pickup?: { code: string, search?: Record<string, string> }
 } = {}): Promise<PlacedOrder> {
   const { api, storefront, admin, regionId } = shop
   const variants = await Promise.all((input.products ?? [MEASURED_PRODUCT]).map(measures => createProduct(shop, measures)))
@@ -92,8 +95,8 @@ export async function placeBoxtalOrder(shop: Shop, input: {
   if (!home)
     throw new Error('No Boxtal home option for this cart: is the application seeded (seed.ts)?')
   const pickup = options.find((option: { type?: { code?: string } }) => option.type?.code === 'pickup_points')
-  await api.post(`/store/carts/${cart.id}/shipping-methods`, input.pickupPointCode
-    ? { option_id: pickup.id, data: { pickup_point_code: input.pickupPointCode } }
+  await api.post(`/store/carts/${cart.id}/shipping-methods`, input.pickup
+    ? { option_id: pickup.id, data: { pickup_point_code: input.pickup.code, offer_code: PICKUP_OFFER_CODE, ...(input.pickup.search ? { pickup_point_search: input.pickup.search } : {}) } }
     : { option_id: home.id }, storefront)
 
   const { data: { payment_collection: collection } } = await api.post('/store/payment-collections', { cart_id: cart.id }, storefront)
@@ -107,7 +110,7 @@ export async function placeBoxtalOrder(shop: Shop, input: {
     for (const payment of order.payment_collections.flatMap((collection: { payments: { id: string }[] }) => collection.payments))
       await api.post(`/admin/payments/${payment.id}/capture`, {}, admin)
   }
-  return { order: completed.order, homeOptionId: home.id, cartId: cart.id }
+  return { order: completed.order, homeOptionId: home.id, pickupOptionId: pickup.id, cartId: cart.id }
 }
 
 /** The plugin's admin routes for an order. */

@@ -23,8 +23,15 @@ export const SENDER = {
 /** The offer a home delivery in France is sold with here: the first of the option, no live price being configured. */
 export const HOME_OFFER_CODE = 'MONR-DomicileFrance'
 
-/** The one offer of the pickup-point option. */
+/** The first offer of the pickup-point option, whose points the tests choose. */
 export const PICKUP_OFFER_CODE = 'MONR-CpourToi'
+
+/** The pickup-point option's offers, one per network, each at its fallback price. */
+export const PICKUP_OFFERS = [
+  { offer_code: PICKUP_OFFER_CODE, fallback_amount: 5 },
+  { offer_code: 'CHRP-Chrono2ShopDirect', fallback_amount: 6 },
+  { offer_code: 'POFR-ColissimoPickupStation', fallback_amount: 7 },
+]
 
 /**
  * What the tests need of a Medusa shop, in one French region in EUR: a stock
@@ -102,7 +109,7 @@ export default async function seed({ container }: { container: MedusaContainer }
         price_type: 'calculated',
         provider_id: BOXTAL_PROVIDER_ID,
         type: { label: 'Pickup point', description: 'Delivery to a pickup point.', code: 'pickup_points' },
-        data: { ...pickup, offers: [{ offer_code: PICKUP_OFFER_CODE, fallback_amount: 5 }] },
+        data: { ...pickup, offers: PICKUP_OFFERS },
         rules: [...rules, { ...BOXTAL_AVAILABLE_RULE }],
       },
     ],

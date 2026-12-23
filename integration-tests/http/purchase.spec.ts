@@ -478,7 +478,7 @@ medusaIntegrationTestRunner({
 
     describe('a label for a pickup point', () => {
       it('is bought although the visitors\' searches used up their limit', async () => {
-        const { order } = await placeBoxtalOrder(shop, { pickupPointCode: standInParcelPointCode('FR', '75001', 0) })
+        const { order } = await placeBoxtalOrder(shop, { pickup: { code: standInParcelPointCode('FR', '75001', 0) } })
         const points = getContainer().resolve<any>('boxtal').pickupPoints()
         const offer = DEFAULT_CATALOGUE.find(candidate => candidate.code === PICKUP_OFFER_CODE)!
         const visits = await Promise.allSettled(Array.from({ length: DEFAULT_PICKUP_GLOBAL_PER_MINUTE + 1 }, (_, n) =>
