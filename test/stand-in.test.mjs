@@ -6,7 +6,7 @@ import { after, before, beforeEach, describe, it } from 'node:test'
 
 const require = createRequire(import.meta.url)
 const { BoxtalApiError, BoxtalClient, BoxtalTransportError } = require('../.medusa/server/src/boxtal/index.js')
-const { standInParcelPointCode, startBoxtalStandIn } = require('../.medusa/server/src/stand-in/index.js')
+const { standInParcelPointCode, standInStreetIndex, startBoxtalStandIn } = require('../.medusa/server/src/stand-in/index.js')
 
 const CREDENTIALS = { accessKey: 'made-up-access-key', secretKey: 'made-up-secret-key' }
 
@@ -178,6 +178,31 @@ describe('the Boxtal stand-in', () => {
       postalCode: '75001',
     })
     assert.equal(still.content.length, 8)
+  })
+
+  it('searches from the street: the same points at their places, the one next door first, and nothing changed for a street it does not know', async () => {
+    const search = street => client.searchParcelPoints({
+      shippingOfferCode: 'MONR-CpourToi',
+      operationType: 'ARRIVAL',
+      countryIsoCode: 'FR',
+      postalCode: '75001',
+      ...(street
+        ? { street }
+        : {}),
+    })
+    const [plain, near, far, unknown] = await Promise.all([
+      undefined,
+      '10 rue Imaginaire',
+      '200 rue Imaginaire',
+      '12 rue Introuvable',
+    ].map(search))
+    const places = answer => Object.fromEntries(answer.content.map(entry => [entry.parcelPoint.code, entry.parcelPoint.location]))
+    assert.deepEqual(places(near), places(plain))
+    assert.deepEqual(places(far), places(plain))
+    assert.equal(near.content[0].parcelPoint.code, standInParcelPointCode('FR', '75001', standInStreetIndex('10 rue Imaginaire')))
+    assert.equal(far.content[0].parcelPoint.code, standInParcelPointCode('FR', '75001', standInStreetIndex('200  RUE Imaginaire')))
+    assert.notEqual(near.content[0].parcelPoint.code, far.content[0].parcelPoint.code)
+    assert.deepEqual(unknown.content, plain.content)
   })
 
   it('lists no point for an all-zero postcode however it is written, so that it never lists one it would refuse', async () => {
