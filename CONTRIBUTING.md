@@ -45,4 +45,4 @@ pnpm check:pack     # what npm would publish
 node scripts/use-medusa.mjs 2.25.5 && pnpm install --no-frozen-lockfile
 ```
 
-A new version needs its line in that script, in the matrix of `.github/workflows/ci.yml`, in `peerDependencies` and in the README. `@medusajs/ui` has its own numbers: accept the one that version's dashboard uses, and the one Medusa's starter project pins (4.3.7 for every version here). Before that, check that Medusa opened no new way to a fulfilment (`src/api/guarded-routes.ts`).
+A new version needs its line in that script, in the matrix of `.github/workflows/ci.yml`, in `peerDependencies` and in the README. `@medusajs/ui` has its own numbers: accept the one that version's dashboard uses, and the one Medusa's starter project pins (4.3.7 for 2.25.2 and 2.25.5; for 2.23.2 it pins 4.3.0, which was not tried and is not accepted). Before that, check that Medusa opened no new way to a fulfilment (`src/api/guarded-routes.ts`).
