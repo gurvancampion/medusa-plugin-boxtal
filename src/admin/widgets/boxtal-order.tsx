@@ -457,7 +457,7 @@ function FulfillmentRow({ orderId, fulfillment, enabled }: { orderId: string, fu
   )
 }
 
-function BoxtalOrderWidget({ data: order }: DetailWidgetProps<HttpTypes.AdminOrder>) {
+const BoxtalOrderWidget = ({ data: order }: DetailWidgetProps<HttpTypes.AdminOrder>) => {
   const { data, isLoading, isError, error } = useQuery({
     queryKey: queryKey(order.id),
     queryFn: () => sdk.client.fetch<{ order: BoxtalOrder }>(`/admin/boxtal/orders/${order.id}`),

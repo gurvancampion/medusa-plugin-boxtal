@@ -36,14 +36,15 @@ export interface PurchaseBoxtalLabelInput {
 }
 
 const purchaseBoxtalLabelStep = createStep(
-  'purchase-boxtal-label-step',
+  'purchase-boxtal-label',
   async (input: PurchaseBoxtalLabelInput, { container }) => new StepResponse(await settle(() =>
     purchaseLabel(container, { orderId: input.order_id, fulfillmentId: input.fulfillment_id, actorId: input.actor_id }))),
 )
 
 /** Buys the label of a prepared (or rejected) Boxtal fulfilment, once. */
-export const purchaseBoxtalLabelWorkflow = createWorkflow('purchase-boxtal-label', (input: PurchaseBoxtalLabelInput) =>
-  new WorkflowResponse(purchaseBoxtalLabelStep(input)))
+export const purchaseBoxtalLabelWorkflow = createWorkflow('purchase-boxtal-label', function (input: PurchaseBoxtalLabelInput) {
+  return new WorkflowResponse(purchaseBoxtalLabelStep(input))
+})
 
 export interface ShipBoxtalOrderInput {
   order_id: string
@@ -51,7 +52,7 @@ export interface ShipBoxtalOrderInput {
 }
 
 const shipBoxtalOrderStep = createStep(
-  'ship-boxtal-order-step',
+  'ship-boxtal-order',
   async (input: ShipBoxtalOrderInput, { container }) => new StepResponse(await settle(() =>
     shipOrder(container, { orderId: input.order_id, actorId: input.actor_id }))),
 )
@@ -60,8 +61,9 @@ const shipBoxtalOrderStep = createStep(
  * "Ship this order": Medusa's `createOrderFulfillmentWorkflow` prepares the
  * fulfilment in a run of its own, then the label is bought.
  */
-export const shipBoxtalOrderWorkflow = createWorkflow('ship-boxtal-order', (input: ShipBoxtalOrderInput) =>
-  new WorkflowResponse(shipBoxtalOrderStep(input)))
+export const shipBoxtalOrderWorkflow = createWorkflow('ship-boxtal-order', function (input: ShipBoxtalOrderInput) {
+  return new WorkflowResponse(shipBoxtalOrderStep(input))
+})
 
 export interface ResolveBoxtalPurchaseInput {
   order_id: string
@@ -74,7 +76,7 @@ export interface ResolveBoxtalPurchaseInput {
 }
 
 const resolveBoxtalPurchaseStep = createStep(
-  'resolve-boxtal-purchase-step',
+  'resolve-boxtal-purchase',
   async (input: ResolveBoxtalPurchaseInput, { container }) => new StepResponse(await settle(() => {
     const common = { orderId: input.order_id, fulfillmentId: input.fulfillment_id, actorId: input.actor_id }
     if (input.not_created === true && !input.boxtal_order_id)
@@ -86,8 +88,9 @@ const resolveBoxtalPurchaseStep = createStep(
 )
 
 /** Settles a purchase of unknown outcome with Boxtal's order id, or with the operator's word that Boxtal has none. */
-export const resolveBoxtalPurchaseWorkflow = createWorkflow('resolve-boxtal-purchase', (input: ResolveBoxtalPurchaseInput) =>
-  new WorkflowResponse(resolveBoxtalPurchaseStep(input)))
+export const resolveBoxtalPurchaseWorkflow = createWorkflow('resolve-boxtal-purchase', function (input: ResolveBoxtalPurchaseInput) {
+  return new WorkflowResponse(resolveBoxtalPurchaseStep(input))
+})
 
 export interface CancelBoxtalLabelInput {
   order_id: string
@@ -96,11 +99,12 @@ export interface CancelBoxtalLabelInput {
 }
 
 const cancelBoxtalLabelStep = createStep(
-  'cancel-boxtal-label-step',
+  'cancel-boxtal-label',
   async (input: CancelBoxtalLabelInput, { container }) => new StepResponse(await settle(() =>
     cancelLabel(container, { orderId: input.order_id, fulfillmentId: input.fulfillment_id, actorId: input.actor_id }))),
 )
 
 /** Cancels the label at Boxtal when there is one, then the fulfilment in Medusa. */
-export const cancelBoxtalLabelWorkflow = createWorkflow('cancel-boxtal-label', (input: CancelBoxtalLabelInput) =>
-  new WorkflowResponse(cancelBoxtalLabelStep(input)))
+export const cancelBoxtalLabelWorkflow = createWorkflow('cancel-boxtal-label', function (input: CancelBoxtalLabelInput) {
+  return new WorkflowResponse(cancelBoxtalLabelStep(input))
+})
