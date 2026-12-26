@@ -1,5 +1,6 @@
 import type { Shop } from '../helpers/order'
 import { createOrderShipmentWorkflow } from '@medusajs/medusa/core-flows'
+import { version as medusaVersion } from '@medusajs/medusa/package.json'
 import { medusaIntegrationTestRunner } from '@medusajs/test-utils'
 import { LOCK_GATE, orderLockKey } from 'medusa-plugin-boxtal/workflows/label/records'
 import { createAdminAndLogin } from '../helpers/admin'
@@ -14,6 +15,10 @@ jest.setTimeout(240_000)
 const boxtal = useBoxtal({ env: { BOXTAL_REQUEST_TIMEOUT_MS: '4000' } })
 
 const ORDERS = '/shipping/v3.1/shipping-order'
+
+/** Whether Medusa has the routes that cancel or revert a stored workflow execution: since 2.25.3. */
+const [, MINOR, PATCH] = medusaVersion.split('.').map(Number) as [number, number, number]
+const CANCELS_EXECUTIONS = MINOR > 25 || (MINOR === 25 && PATCH >= 3)
 
 /** Polls until `check` passes; never sleeps a fixed time. */
 async function eventually<T>(read: () => Promise<T> | T, check: (value: T) => boolean, timeoutMs = 20_000): Promise<T> {
@@ -212,6 +217,19 @@ medusaIntegrationTestRunner({
 
         expect(refused).toMatchObject({ status: 409, data: { code: 'boxtal_fulfillment_protected' } })
         expect(await native(order.id)).toMatchObject({ shipped_at: null, canceled_at: null, data: { state: 'booked' } })
+      })
+
+      ;(CANCELS_EXECUTIONS ? it : it.skip)('cannot be cancelled or reverted once done: Medusa keeps no execution of it', async () => {
+        const { order } = await placeBoxtalOrder(shop)
+        const { data: { shipping_options: [manual] } } = await api.get('/admin/shipping-options?provider_id=manual_manual&limit=1', shop.admin)
+        await api.post(`/admin/orders/${order.id}/fulfillments`, { items: order.items.map(item => ({ id: item.id, quantity: 1 })), location_id: locationId, shipping_option_id: manual.id }, shop.admin)
+        const input = { id: (await native(order.id)).id, labels: [] }
+        const execution = '/admin/workflows-executions/create-shipment-workflow'
+        await api.post(`${execution}/run`, { input, transaction_id: 'shipped' }, shop.admin)
+
+        expect((await answer(api.post(`${execution}/cancel`, { transaction_id: 'shipped' }, shop.admin))).status).toBe(404)
+        expect((await answer(api.post(`${execution}/compensation/retry`, { transaction_id: 'shipped' }, shop.admin))).status).toBe(400)
+        expect(await native(order.id)).toMatchObject({ shipped_at: expect.any(String), canceled_at: null })
       })
     })
 

@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         # The versions of `peerDependencies`. The first is the lockfile's.
-        medusa: [2.23.2, 2.25.2]
+        medusa: [2.23.2, 2.25.2, 2.25.5]
     services:
       postgres:
         image: postgres:17-alpine
