@@ -53,10 +53,16 @@ export interface BoxtalPickupPoint {
   distance_m: number | null
 }
 
-/** Where points are searched: a country and a postcode, a city, or both. */
+/** Where points are searched: a country and a postcode, a city, or both, and optionally a street there. */
 export interface BoxtalPickupSearch {
   /** Lower case, two letters. */
   country_code: string
+  /**
+   * The street line, house number included, as people write it in the
+   * country (`12 bis rue Imaginaire`, `Rathausstraße 15`). Boxtal reads the
+   * number there and ignores its own `number` field.
+   */
+  street?: string
   postal_code?: string
   city?: string
 }
@@ -116,14 +122,19 @@ const text = (value: unknown, max: number): string | undefined => {
 }
 
 const POSTCODE = /^[\p{L}\p{N}][\p{L}\p{N} -]{0,14}$/u
-const CITY = /^[\p{L}\p{N}][\p{L}\p{N}\p{M} '’.,()-]{0,79}$/u
+// An apostrophe may come first: `'s-Hertogenbosch`.
+const CITY = /^['‘’]?[\p{L}\p{N}][\p{L}\p{N}\p{M} '’.,()-]{0,79}$/u
 const COUNTRY = /^[a-z]{2}$/i
+
+const MAX_STREET = 160
 
 /**
  * The place to search around, checked: a two-letter country and a postcode
- * or a city (or both) of plausible shape. Throws `invalid_search`.
+ * or a city (or both) of plausible shape. Throws `invalid_search`. A street is
+ * only tidied and cut, never refused: Boxtal takes any text, and searches
+ * around the postcode and the city when it does not know the street.
  */
-export function checkPickupSearch(input: { country_code?: unknown, postal_code?: unknown, city?: unknown }): BoxtalPickupSearch {
+export function checkPickupSearch(input: { country_code?: unknown, street?: unknown, postal_code?: unknown, city?: unknown }): BoxtalPickupSearch {
   const country = typeof input.country_code === 'string' ? input.country_code.trim() : ''
   if (!COUNTRY.test(country))
     throw new BoxtalPickupPointError('invalid_search', 'Pickup points are searched in a country: the delivery address has none.', 400)
@@ -135,10 +146,32 @@ export function checkPickupSearch(input: { country_code?: unknown, postal_code?:
     throw new BoxtalPickupPointError('invalid_search', 'This city does not look like one: check it and search again.', 400)
   if (!postal && !city)
     throw new BoxtalPickupPointError('invalid_search', 'Enter a postcode or a city to search pickup points around.', 400)
+  const street = typeof input.street === 'string' ? input.street.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_STREET).trim() : ''
   return {
     country_code: country.toLowerCase(),
+    ...(street ? { street } : {}),
     ...(postal ? { postal_code: postal } : {}),
     ...(city ? { city } : {}),
+  }
+}
+
+/**
+ * The place a caller asks to search around, in the delivery address's
+ * country: the address itself (street included) when it names none, the
+ * address's town when it names a street alone (`streetOnly`), else exactly
+ * the place named. Throws `invalid_search`.
+ */
+export function pickupSearchFor(given: { street?: unknown, postal_code?: unknown, city?: unknown }, address: FingerprintAddress | null | undefined): { search: BoxtalPickupSearch, streetOnly: boolean } {
+  const placed = given.postal_code !== undefined || given.city !== undefined
+  const streetOnly = !placed && given.street !== undefined
+  return {
+    search: checkPickupSearch({
+      country_code: address?.country_code,
+      street: placed || streetOnly ? given.street : address?.address_1,
+      postal_code: placed ? given.postal_code : address?.postal_code,
+      city: placed ? given.city : address?.city,
+    }),
+    streetOnly,
   }
 }
 
@@ -328,12 +361,12 @@ class Window {
   readonly #times: number[] = []
   constructor(readonly limit: number) {}
 
-  /** 0 when one more request fits in the last minute (and records it); else the milliseconds until one does. */
-  take(now: number): number {
+  /** 0 when one more request fits in the last minute (and records it), or `always`; else the milliseconds until one does. */
+  take(now: number, always = false): number {
     while (this.#times.length && this.#times[0]! <= now - 60_000)
       this.#times.shift()
-    if (this.#times.length >= this.limit)
-      return this.#times[0]! + 60_000 - now
+    if (this.#times.length >= this.limit && !always)
+      return this.#times[this.#times.length - this.limit]! + 60_000 - now
     this.#times.push(now)
     return 0
   }
@@ -352,6 +385,17 @@ export interface PickupOfferSearchResult {
   points?: BoxtalPickupPoint[]
   error?: BoxtalPickupPointError
   cached: boolean
+}
+
+/** What a search of several offers answers. */
+export interface PickupOffersSearch {
+  offers: PickupOfferSearchResult[]
+  /**
+   * Whether Boxtal knew the street searched: false when the points are those
+   * around the postcode and the city. Left out when no street was searched, or
+   * when it cannot be told (no point, or a search failed).
+   */
+  streetFound?: boolean
 }
 
 interface PickupDependencies {
@@ -376,7 +420,8 @@ const MAX_CALLERS = 5000
  * search without the cache (and without the caller's throttle, which is for
  * the buyer's browsing), within the shop's throttle and back-off like every
  * search a visitor can cause. Only the check before a label is bought
- * (`forPurchase`) is outside both: visitors must not be able to stop it.
+ * (`forPurchase`) is never refused by either, though it counts as one of the
+ * shop's searches: visitors must not be able to stop it.
  */
 export class BoxtalPickupPoints {
   readonly #reader: BoxtalParcelPointReader
@@ -430,8 +475,13 @@ export class BoxtalPickupPoints {
    * whole call once (when any offer has to be asked of Boxtal). One offer's
    * failure is its own entry's `error`; the call throws only for the
    * caller's throttle.
+   *
+   * Boxtal never says that it does not know a street: it answers exactly as
+   * without one. So a search with a street then asks one offer that answered
+   * points once more without it (from the cache for the next street of the same
+   * town), and the same points at the same distances mean `streetFound: false`.
    */
-  async searchOffers(input: { offers: readonly BoxtalOffer[], search: BoxtalPickupSearch, caller?: string }): Promise<PickupOfferSearchResult[]> {
+  async searchOffers(input: { offers: readonly BoxtalOffer[], search: BoxtalPickupSearch, caller?: string }): Promise<PickupOffersSearch> {
     const now = this.#now()
     const keys = input.offers.map(offer => cacheKey(offer.code, input.search))
     const uncached = keys.some((key) => {
@@ -443,20 +493,25 @@ export class BoxtalPickupPoints {
       if (wait > 0)
         throw new BoxtalPickupPointError('throttled', 'Too many searches in a short time: wait a moment, then search again.', 429, Math.ceil(wait / 1000))
     }
-    return Promise.all(input.offers.map(async (offer, index): Promise<PickupOfferSearchResult> => {
-      try {
-        const hit = this.#cache.get(keys[index]!)
-        if (hit && this.#now() - hit.at < this.#options.cacheTtlMs)
-          return { offer, points: structuredClone(hit.points), cached: true }
-        const points = await this.#fetch(keys[index]!, offer.code, networkOf(offer), input.search, true)
-        return { offer, points: structuredClone(points), cached: false }
-      }
-      catch (error) {
-        if (error instanceof BoxtalPickupPointError)
-          return { offer, error, cached: false }
-        throw error
-      }
-    }))
+    const offers = await Promise.all(input.offers.map(offer => this.#searchOffer(offer, input.search)))
+    const { street, ...around } = input.search
+    const witness = street ? offers.find(result => result.points?.length) : undefined
+    const without = witness && await this.#searchOffer(witness.offer, around)
+    return {
+      offers,
+      ...(without?.points ? { streetFound: !samePoints(witness!.points!, without.points) } : {}),
+    }
+  }
+
+  async #searchOffer(offer: BoxtalOffer, search: BoxtalPickupSearch): Promise<PickupOfferSearchResult> {
+    try {
+      return { offer, ...await this.search({ offer, search }) }
+    }
+    catch (error) {
+      if (error instanceof BoxtalPickupPointError)
+        return { offer, error, cached: false }
+      throw error
+    }
   }
 
   /**
@@ -493,19 +548,17 @@ export class BoxtalPickupPoints {
     return window
   }
 
-  #fetch(key: string, offerCode: string, network: string, search: BoxtalPickupSearch, cache: boolean, unlimited = false): Promise<BoxtalPickupPoint[]> {
+  #fetch(key: string, offerCode: string, network: string, search: BoxtalPickupSearch, browsing: boolean, forPurchase = false): Promise<BoxtalPickupPoint[]> {
     const running = this.#inFlight.get(key)
     if (running)
       return running
-    if (!unlimited) {
-      const now = this.#now()
-      const blockedUntil = Math.max(this.#shopBlockedUntil, this.#offerBackOff.get(offerCode)?.blockedUntil ?? 0)
-      if (now < blockedUntil)
-        return Promise.reject(this.#unavailable(blockedUntil - now))
-      const wait = this.#global.take(now)
-      if (wait > 0)
-        return Promise.reject(new BoxtalPickupPointError('throttled', 'Pickup points are searched too often right now: wait a moment, then search again.', 429, Math.ceil(wait / 1000)))
-    }
+    const now = this.#now()
+    const blockedUntil = Math.max(this.#shopBlockedUntil, this.#offerBackOff.get(offerCode)?.blockedUntil ?? 0)
+    if (now < blockedUntil && !forPurchase)
+      return Promise.reject(this.#unavailable(blockedUntil - now))
+    const wait = this.#global.take(now, forPurchase)
+    if (wait > 0)
+      return Promise.reject(new BoxtalPickupPointError('throttled', 'Pickup points are searched too often right now: wait a moment, then search again.', 429, Math.ceil(wait / 1000)))
 
     const generation = this.#offerBackOff.get(offerCode)?.generation ?? 0
     const request = this.#reader.searchParcelPoints({
@@ -514,6 +567,7 @@ export class BoxtalPickupPoints {
       countryIsoCode: search.country_code.toUpperCase(),
       ...(search.postal_code ? { postalCode: search.postal_code } : {}),
       ...(search.city ? { city: search.city } : {}),
+      ...(search.street ? { street: search.street } : {}),
     }).then((body) => {
       // A search sent before a newer failure of the offer proves nothing about
       // it: the wait that failure set stays.
@@ -523,7 +577,7 @@ export class BoxtalPickupPoints {
         state.blockedUntil = 0
       }
       const points = normaliseParcelPoints(body, { network, countryCode: search.country_code, max: this.#options.maxResults })
-      if (cache && this.#options.cacheTtlMs > 0)
+      if (browsing && this.#options.cacheTtlMs > 0)
         this.#remember(key, points)
       return points
     }, (error: unknown) => {
@@ -582,5 +636,10 @@ function networkOf(offer: BoxtalOffer): string {
 }
 
 function cacheKey(offerCode: string, search: BoxtalPickupSearch): string {
-  return [offerCode, search.country_code, fold(search.postal_code), fold(search.city)].join('|')
+  return [offerCode, search.country_code, fold(search.postal_code), fold(search.city), fold(search.street)].join('|')
+}
+
+/** The same points at the same distances: two searches made around one spot. */
+function samePoints(a: readonly BoxtalPickupPoint[], b: readonly BoxtalPickupPoint[]): boolean {
+  return a.length === b.length && a.every((point, index) => point.code === b[index]!.code && point.distance_m === b[index]!.distance_m)
 }

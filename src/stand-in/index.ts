@@ -590,6 +590,7 @@ export async function startBoxtalStandIn(options: BoxtalStandInOptions): Promise
           countryIsoCode: query.get('countryIsoCode')!,
           postalCode: query.get('postalCode') ?? undefined,
           city: query.get('city') ?? undefined,
+          street: query.get('street') ?? undefined,
           withdrawn,
         })
         if (!points)

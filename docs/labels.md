@@ -46,7 +46,7 @@ A refusal is `{ type, code, message }` with 400, 404, 409 or 502. The message is
 
 Boxtal accepts the same external id twice and has no search by it: sending a purchase again could buy a second label. So, under a lock on the order:
 
-1. the order is read again and checked; for a pickup offer, the point is searched again at Boxtal, whatever limit the visitors' searches have reached;
+1. the order is read again and checked; for a pickup offer, the point is searched again at Boxtal, from the same street if it was found from one, whatever limit the visitors' searches have reached;
 2. `submitting` is saved before anything is sent;
 3. **one** request is sent, never retried;
 4. the answer is saved. Only a proven refusal allows another purchase.

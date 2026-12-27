@@ -46,7 +46,7 @@ export interface BoxtalPickupPointView {
   longitude: number | null
   opening_hours: BoxtalPickupPoint['opening_hours']
   /** The place the buyer searched around. */
-  search: { country_code: string, postal_code: string | null, city: string | null }
+  search: { country_code: string, street: string | null, postal_code: string | null, city: string | null }
   /** When the point was found in Boxtal's answer at checkout. */
   verified_at: string
 }
@@ -73,7 +73,7 @@ export function pickupPointView(data: unknown, offer?: (code: string) => BoxtalO
     latitude: point.latitude ?? null,
     longitude: point.longitude ?? null,
     opening_hours: (point.opening_hours ?? []).map(day => ({ day: day.day, periods: day.periods.map(period => ({ ...period })) })),
-    search: { country_code: chosen.search.country_code, postal_code: chosen.search.postal_code ?? null, city: chosen.search.city ?? null },
+    search: { country_code: chosen.search.country_code, street: chosen.search.street ?? null, postal_code: chosen.search.postal_code ?? null, city: chosen.search.city ?? null },
     verified_at: chosen.verified_at,
   }
 }

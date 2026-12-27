@@ -12,7 +12,10 @@
  * network, around a centre taken from the postcode (a few French
  * departments and European capitals; anything else from a hash), nearest
  * first; the networks' rings interleave, so that a search of several
- * networks mixes them. Austria has no point of any network (Boxtal's test
+ * networks mixes them. A street moves the place searched, never the points: it
+ * lies next to one point of the innermost ring (`standInStreetIndex`), and a street
+ * the stand-in does not know (`STAND_IN_UNKNOWN_STREET`) changes nothing, as
+ * at Boxtal, which does not say so either. Austria has no point of any network (Boxtal's test
  * environment listed none there), Luxembourg Mondial Relay's only.
  */
 import type { NearbyParcelPoint, OpeningPeriod, ParcelPointWeekday } from '../boxtal/types'
@@ -175,6 +178,23 @@ export function isStandInParcelPointCode(code: string, shippingOfferCode?: strin
   return true
 }
 
+/** A street the stand-in does not know, by a word in it: `12 rue Introuvable`. */
+export const STAND_IN_UNKNOWN_STREET = /introuvable|unknown/i
+/** A street of the town outside any postcode searched, by a word in it: known in a search without a postcode only, as Boxtal looks for a street inside the postcode it is given. */
+export const STAND_IN_OTHER_POSTCODE_STREET = /ailleurs|elsewhere/i
+
+/** Which point (0 to 7) of the innermost ring (Mondial Relay's and UPS's) a street line is next to: house number included, without case or extra spaces. */
+export function standInStreetIndex(street: string): number {
+  return hash(street.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase()) % STAND_IN_POINTS_PER_SEARCH
+}
+
+/** Where the `index`-th point of a ring sits, in metres north and east of the centre: each a little further, 180 m, 330 m... */
+function ringPosition(index: number, style: { offsetM: number, angleDeg: number }) {
+  const distance = 180 + style.offsetM + index * 150
+  const angle = ((index * 137.5 + style.angleDeg) * Math.PI) / 180
+  return { distance, north: distance * Math.cos(angle), east: distance * Math.sin(angle) }
+}
+
 /**
  * The points the stand-in answers for a search, nearest first; `withdrawn`
  * codes are left out (a point that closed). Returns `[]` for an unserved
@@ -186,6 +206,8 @@ export function standInParcelPoints(input: {
   countryIsoCode: string
   postalCode?: string
   city?: string
+  /** The street line. Boxtal's `number` is not read, as at Boxtal. */
+  street?: string
   withdrawn?: ReadonlySet<string>
 }): NearbyParcelPoint[] | undefined {
   const offer = standInPickupOffer(input.shippingOfferCode)
@@ -199,17 +221,19 @@ export function standInParcelPoints(input: {
     return []
   const centre = centreOf(country, postalCode, input.city?.trim())
   const style = styleOf(offer.network)
+  const street = input.street?.trim()
+  // 30 m further out than its point, so that no other network's point is closer.
+  const known = !!street && !STAND_IN_UNKNOWN_STREET.test(street) && !(postalCode && STAND_IN_OTHER_POSTCODE_STREET.test(street))
+  const door = known ? ringPosition(standInStreetIndex(street), { offsetM: 30, angleDeg: 0 }) : undefined
   const points: NearbyParcelPoint[] = []
   for (let index = 0; index < STAND_IN_POINTS_PER_SEARCH; index++) {
     const code = standInParcelPointCode(country, postalCode, index, input.city, offer.network)
     if (input.withdrawn?.has(code))
       continue
-    // A ring around the centre, each point a little further: 180 m, 330 m...
     // Each network's ring starts a little further and turns a little.
-    const distance = 180 + style.offsetM + index * 150
-    const angle = ((index * 137.5 + style.angleDeg) * Math.PI) / 180
-    const latitude = centre.latitude + (distance * Math.cos(angle)) / 111_320
-    const longitude = centre.longitude + (distance * Math.sin(angle)) / (111_320 * Math.cos((centre.latitude * Math.PI) / 180))
+    const { distance, north, east } = ringPosition(index, style)
+    const latitude = centre.latitude + north / 111_320
+    const longitude = centre.longitude + east / (111_320 * Math.cos((centre.latitude * Math.PI) / 180))
     points.push({
       parcelPoint: {
         code,
@@ -224,8 +248,8 @@ export function standInParcelPoints(input: {
         openingDays: openingDays(index),
         compatibleNetworks: [offer.network],
       },
-      distanceFromSearchLocation: distance,
+      distanceFromSearchLocation: door ? Math.round(Math.hypot(north - door.north, east - door.east)) : distance,
     })
   }
-  return points
+  return points.sort((a, b) => a.distanceFromSearchLocation! - b.distanceFromSearchLocation!)
 }

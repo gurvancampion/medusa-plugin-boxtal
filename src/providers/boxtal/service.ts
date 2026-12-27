@@ -14,13 +14,13 @@ import {
   BoxtalNoPriceError,
   BoxtalPickupPointError,
   BoxtalPickupPoints,
-  checkPickupSearch,
   deliveryAddressFingerprint,
   isAmount,
   offersServing,
   optionOffers,
   pickupMatchesAddress,
   pickupPointSnapshot,
+  pickupSearchFor,
   readPickupMethodData,
   toHomeOptionData,
   toOptionData,
@@ -188,8 +188,8 @@ export class BoxtalFulfillmentProviderService extends AbstractFulfillmentProvide
    * (`pickup_point_code`), the offer it was listed for (`offer_code`, one of
    * the option's offers serving the cart's country; needed only when there
    * are several) and, optionally, the place it searched around
-   * (`pickup_point_search: { postal_code?, city? }`, default the cart's
-   * address; the country is always the cart's). The offer's search is
+   * (`pickup_point_search: { street?, postal_code?, city? }`, default the
+   * cart's address, see `pickupSearchFor`; the country is always the cart's). The offer's search is
    * repeated without the cache, the exact code must be in Boxtal's answer,
    * and the data holds that offer, the point as Boxtal described it, that
    * search and the fingerprint of the cart's address
@@ -268,21 +268,16 @@ export class BoxtalFulfillmentProviderService extends AbstractFulfillmentProvide
     }
     const given = (data.pickup_point_search ?? {}) as Record<string, unknown>
     if (typeof given !== 'object' || Array.isArray(given))
-      throw new MedusaError(MedusaError.Types.INVALID_DATA, 'pickup_point_search must be an object with a postal_code and a city.')
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, 'pickup_point_search must be an object with a street, a postal_code and a city.')
     if (given.country_code !== undefined && String(given.country_code).trim().toLowerCase() !== country) {
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
         'A pickup point is chosen in the delivery address\'s country.',
       )
     }
-    const searched = given.postal_code !== undefined || given.city !== undefined
     let search: BoxtalPickupSearch
     try {
-      search = checkPickupSearch({
-        country_code: country,
-        postal_code: searched ? given.postal_code : address?.postal_code ?? undefined,
-        city: searched ? given.city : address?.city ?? undefined,
-      })
+      search = pickupSearchFor(given, address).search
     }
     catch (error) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, (error as Error).message)
@@ -355,11 +350,12 @@ export class BoxtalFulfillmentProviderService extends AbstractFulfillmentProvide
    * also names that offer (`boxtal_offer`, `BoxtalPricedOffer`) and, for an
    * option of several offers, lists those quoted, the cheapest first, each with
    * its amount (`boxtal_offers`). The amount
-   * depends on `data` through that offer code only; a caller's data for a home
-   * option that is not a home method's is ignored. Medusa prices a method it adds with
-   * what the caller sent, then again with the data stored
-   * (`validateFulfillmentData`'s) when it refreshes the cart's methods
-   * within the same request, so the amount kept is the stored offer's.
+   * depends on `data` through that offer code only. Medusa 2.25.2 prices a
+   * method it adds once, with what the caller sent, and keeps that amount
+   * (2.23.2 prices it again from the stored data in the same request): so an
+   * option of several offers is priced at the offer the caller names, the one
+   * `validateFulfillmentData` then stores or refuses. An option of one home
+   * offer stores its own whatever the caller names, and is priced at it.
    *
    * For a pickup offer, when `data` is a pickup method's data (Medusa passes
    * the stored method's data when it refreshes the cart's methods, after an
@@ -396,7 +392,7 @@ export class BoxtalFulfillmentProviderService extends AbstractFulfillmentProvide
     if (chosen && !pickupMatchesAddress(chosen, cart.shipping_address))
       return none
     const serving = offersServing(offers, cart.shipping_address?.country_code)
-    const named = namedOffer(offers[0]!.offer.deliveryType, data)
+    const named = namedOffer(optionData, offers[0]!.offer.deliveryType, data)
     const priced: ResolvedOptionOffer[] = named !== undefined ? serving.filter(entry => entry.offer.code === named) : serving
     if (!priced.length)
       return none
@@ -533,15 +529,15 @@ export class BoxtalFulfillmentProviderService extends AbstractFulfillmentProvide
 }
 
 /**
- * The offer a method's data was saved with, to be priced and booked as is:
- * any `offer_code` of a pickup option's data (the point's offer, which
- * `validateFulfillmentData` checks), and a home method's own
- * (`delivery_type: 'home'`, as `validateFulfillmentData` builds it).
+ * The offer a method's data names, to be priced and booked as is: the one it
+ * was saved with, or the one a caller asks for, which
+ * `validateFulfillmentData` checks. An option of one home offer sells that
+ * offer alone: only a saved home method (`delivery_type: 'home'`) names one.
  */
-function namedOffer(deliveryType: BoxtalOffer['deliveryType'], data: Record<string, unknown> | null | undefined): string | undefined {
+function namedOffer(optionData: Record<string, unknown>, deliveryType: BoxtalOffer['deliveryType'], data: Record<string, unknown> | null | undefined): string | undefined {
   if (typeof data?.offer_code !== 'string')
     return undefined
-  return deliveryType === 'pickup_point' || data.delivery_type === 'home' ? data.offer_code : undefined
+  return deliveryType === 'pickup_point' || optionData.offers !== undefined || data.delivery_type === 'home' ? data.offer_code : undefined
 }
 
 /**

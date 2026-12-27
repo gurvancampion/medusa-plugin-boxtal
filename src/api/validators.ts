@@ -14,12 +14,13 @@ export const ResolveBoxtalPurchaseBody = z.union([
 
 export type ResolveBoxtalPurchaseBody = z.infer<typeof ResolveBoxtalPurchaseBody>
 
-/** `GET /store/boxtal/pickup-points`. */
-export const PickupPointsQuery = z.object({
+/** `POST /store/boxtal/pickup-points`: a place in the body stays out of the URL, and so out of every request log. */
+export const PickupPointsBody = z.object({
   cart_id: z.string().trim().min(1).max(64).regex(/^[\w-]+$/),
   shipping_option_id: z.string().trim().min(1).max(64).regex(/^[\w-]+$/),
+  street: z.string().max(1000).optional(),
   postal_code: z.string().max(32).optional(),
   city: z.string().max(120).optional(),
 }).strict()
 
-export type PickupPointsQuery = z.infer<typeof PickupPointsQuery>
+export type PickupPointsBody = z.infer<typeof PickupPointsBody>

@@ -29,7 +29,21 @@ The offer is then fixed. If it can no longer be sold after the cart changes, Med
 
 ## Pickup points
 
-`GET /store/boxtal/pickup-points?cart_id=…&shipping_option_id=…` searches around the cart's shipping address, nearest first. Add `postal_code` and `city` to search elsewhere in the same country.
+`POST /store/boxtal/pickup-points` lists the points nearest first:
+
+```json
+{ "cart_id": "cart_…", "shipping_option_id": "so_…", "street": "12 rue Imaginaire", "postal_code": "75001", "city": "Paris" }
+```
+
+`street`, `postal_code` and `city` are optional, and always in the country of the cart's shipping address:
+
+| Sent | Searched around |
+|---|---|
+| none of them | the shipping address, street included |
+| `postal_code`, `city` or both, with or without `street` | exactly that place |
+| `street` alone | that street in the postcode of the shipping address, then in its whole town |
+
+`street` is one line with the house number, as people write it (`12 bis rue Imaginaire`, `Rathausstraße 15`). The route changes nothing: it is a `POST` so that a buyer's address is never in a URL, which request logs keep. The street searched is sent to Boxtal.
 
 ```json
 {
@@ -39,14 +53,17 @@ The offer is then fixed. If it can no longer be sold after the cart changes, Med
     "address": { "street": "2 rue Imaginaire", "city": "Paris", "postal_code": "75001", "country_code": "fr" },
     "latitude": 48.858217, "longitude": 2.3522,
     "opening_hours": [{ "day": "monday", "periods": [{ "opens": "09:00", "closes": "12:30" }] }],
-    "distance_m": 180
+    "distance_m": 30
   }],
-  "search": { "country_code": "fr", "postal_code": "75001", "city": "Paris" },
+  "search": { "country_code": "fr", "street": "12 rue Imaginaire", "postal_code": "75001", "city": "Paris" },
+  "street_found": true,
   "offers": [{ "offer_code": "MONR-CpourToi", "carrier": "Mondial Relay", "service": "…", "network": "MONR_NETWORK", "amount": 5.52, "status": "ok", "points": 8 }]
 }
 ```
 
 `amount` is what the cart will be charged with that point. An offer whose `status` is `unavailable` (its search or price failed) or `not_offered` lists no point, without hiding the others'. No point at all means that no carrier has one there.
+
+`street_found` is `false` when Boxtal does not know the street: the points are then those around the postcode and the city, so tell the buyer. Boxtal does not say it itself: the plugin compares with the same search without the street. The field is absent when no street was searched, or when it cannot be told.
 
 Refusals are `{ type, code, message, retry_after? }`:
 
@@ -60,18 +77,20 @@ Refusals are `{ type, code, message, retry_after? }`:
 The choice, with the point's own `offer_code`:
 
 ```json
-{ "option_id": "so_…", "data": { "pickup_point_code": "FR7500101", "offer_code": "MONR-CpourToi", "pickup_point_search": { "postal_code": "75001", "city": "Paris" } } }
+{ "option_id": "so_…", "data": { "pickup_point_code": "FR7500101", "offer_code": "MONR-CpourToi", "pickup_point_search": { "country_code": "fr", "street": "12 rue Imaginaire", "postal_code": "75001", "city": "Paris" } } }
 ```
 
-Give `pickup_point_search` when the buyer searched elsewhere than their address. The plugin asks Boxtal again and keeps the point only if it is still listed. The method's `data.pickup_point` then holds its name, address and opening hours.
+`pickup_point_search` is the `search` of the answer, **sent back unchanged**; without it, the point is looked for around the shipping address. Rebuilt from the postcode and the city alone, it may get the point refused: Boxtal lists other points around a town than around a street. The plugin asks Boxtal again and keeps the point only if it is still listed. The method's `data.pickup_point` then holds its name, address and opening hours, and `data.search` the place searched, street included.
 
 A point belongs to the address it was chosen for: when the address changes, Medusa removes the method, and the buyer chooses again.
 
 ### A known limit of the search
 
-Searches are limited per cart (`perCallerPerMinute`) and in all (`globalPerMinute`), and anybody can open many carts. One visitor who does can use up the search for all the others: they get `throttled`, for a minute at most once that visitor stops. The check made when a point is chosen has a count of its own with the same `globalPerMinute`, and can be used up the same way. If this matters to you, limit requests per address in front of `/store/`.
+Searches are limited per cart (`perCallerPerMinute`) and in all (`globalPerMinute`). A request counts once for its cart, twice when a street sent alone is looked for in the whole town; a cart with no search left for that gets the points around the postcode. In all, each offer asked of Boxtal counts, plus one search without the street, kept in memory for the next street of the same town.
 
-Labels are not concerned: the check made when your staff buy one is outside these limits.
+Anybody can open many carts. One visitor who does can use up the search for all the others: they get `throttled`, for a minute at most once that visitor stops. The check made when a point is chosen has a count of its own with the same `globalPerMinute`, and can be used up the same way. If this matters to you, limit requests per address in front of `/store/`.
+
+Labels are not concerned: the check made when your staff buy one counts in all, but is never refused.
 
 ## Completion
 

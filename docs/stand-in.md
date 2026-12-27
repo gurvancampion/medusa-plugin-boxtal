@@ -93,6 +93,13 @@ You drive it over HTTP, without credentials:
 | `POST /__stand-in/parcel-points/withdraw` | Closes a pickup point: `{ "code" }` |
 | `POST`, `DELETE /__stand-in/script` | Makes the next matching request fail, below; forgets that |
 
+## Streets
+
+Its pickup points depend on the postcode only. A street changes the place searched, so the order and the distances of the points, never the points themselves. As at Boxtal, a street it does not know changes nothing, and it does not say so:
+
+- a street with `introuvable` or `unknown` in it (`12 rue Introuvable`) is never known;
+- one with `ailleurs` or `elsewhere` (`3 rue d'Ailleurs`) is known only in a search without a postcode, as a street of the town outside the postcode searched.
+
 ## Making it fail
 
 ```bash
@@ -111,4 +118,4 @@ const standIn = await startBoxtalStandIn({ accessKey: 'test', secretKey: 'test',
 // standIn.url, .calls(), .orders(), .script(), .sendEvent(), .simulateCarrier(), .setQuote(), .withdrawParcelPoint(), .reset(), .close()
 ```
 
-`standInQuotePrice` and `standInParcelPointCode` compute the prices and point codes to expect. The types say the rest. `integration-tests/` in the repository is a full example.
+`standInQuotePrice` and `standInParcelPointCode` compute the prices and point codes to expect, and `standInStreetIndex` which point is nearest to a street. The types say the rest. `integration-tests/` in the repository is a full example.

@@ -1,10 +1,10 @@
 import type { MedusaRequest, MedusaResponse } from '@medusajs/framework/http'
-import type { PickupOfferSearchResult } from '../../../../boxtal'
+import type { BoxtalOffer, BoxtalPickupPoints, BoxtalPickupSearch, PickupOfferSearchResult, PickupOffersSearch } from '../../../../boxtal'
 import type BoxtalModuleService from '../../../../modules/boxtal/service'
-import type { PickupPointsQuery } from '../../../validators'
+import type { PickupPointsBody } from '../../../validators'
 import { ContainerRegistrationKeys } from '@medusajs/framework/utils'
 import { calculateShippingOptionsPricesWorkflow, listShippingOptionsForCartWorkflow } from '@medusajs/medusa/core-flows'
-import { BOXTAL_PROVIDER_ID, BoxtalPickupPointError, checkPickupSearch, offersServing, optionOffers } from '../../../../boxtal'
+import { BOXTAL_PROVIDER_ID, BoxtalPickupPointError, offersServing, optionOffers, pickupSearchFor } from '../../../../boxtal'
 import { BOXTAL_MODULE } from '../../../../modules/boxtal'
 
 function refuse(res: MedusaResponse, status: number, code: string, message: string, retryAfterSeconds?: number) {
@@ -32,18 +32,22 @@ interface OfferSummary {
 }
 
 /**
- * `GET /store/boxtal/pickup-points?cart_id=…&shipping_option_id=…[&postal_code=…][&city=…]`:
+ * `POST /store/boxtal/pickup-points` with `{ cart_id, shipping_option_id, street?, postal_code?, city? }`:
  * the pickup points of one of the cart's Boxtal pickup options, nearest first,
- * around the cart's shipping address or around another postcode and city in
- * the same country. The offers come from the option, never from the caller:
+ * around the cart's shipping address, street included, or around another place
+ * in the same country: a street, a postcode, a city. It reads and changes
+ * nothing, but is a `POST` so that a buyer's address is never in a URL, which
+ * request logs keep. The offers come from the option, never from the caller:
  * an option the cart is not offered, or that is not a Boxtal pickup option,
  * is refused. Every offer of the option serving the cart's country is
  * searched and priced for the cart in parallel; the points of an offer that
  * is not offered (no price) are left out. Answers
- * `{ pickup_points, search, offers }`: each point with its `offer_code`,
+ * `{ pickup_points, search, offers, street_found? }`: each point with its `offer_code`,
  * `carrier`, `service` and `amount` (the price the cart pays for it, which
  * the storefront sends back as `offer_code` with the chosen `pickup_point_code`),
- * `search` (sent back as `pickup_point_search`), and one entry per offer.
+ * `search` (sent back unchanged as `pickup_point_search`), one entry per offer, and,
+ * when a street was searched, whether Boxtal knew it: with `street_found`
+ * false the points are those around the postcode and the city.
  *
  * Searches are cached briefly in the process, throttled per cart (once per
  * request) and for the shop, and wait after Boxtal's 429 and 5xx. An offer
@@ -55,16 +59,16 @@ interface OfferSummary {
  * (no quotation and no fallback) is a failure, never "not offered". Needs the
  * publishable key, like every Store API route.
  */
-export async function GET(req: MedusaRequest<unknown, PickupPointsQuery>, res: MedusaResponse) {
+export async function POST(req: MedusaRequest<PickupPointsBody>, res: MedusaResponse) {
   const module = req.scope.resolve<BoxtalModuleService>(BOXTAL_MODULE)
   if (!module.enabled())
     return refuse(res, 409, 'boxtal_disabled', 'Delivery to a pickup point is not available right now: choose another delivery option.')
 
-  const { cart_id: cartId, shipping_option_id: optionId, postal_code: postalCode, city } = req.validatedQuery as PickupPointsQuery
+  const { cart_id: cartId, shipping_option_id: optionId, ...given } = req.validatedBody
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data: [cart] } = await query.graph({
     entity: 'cart',
-    fields: ['id', 'completed_at', 'shipping_address.country_code', 'shipping_address.postal_code', 'shipping_address.city'],
+    fields: ['id', 'completed_at', 'shipping_address.country_code', 'shipping_address.address_1', 'shipping_address.postal_code', 'shipping_address.city'],
     filters: { id: cartId },
   })
   if (!cart)
@@ -83,14 +87,9 @@ export async function GET(req: MedusaRequest<unknown, PickupPointsQuery>, res: M
   if (!offers || offers[0]!.offer.deliveryType !== 'pickup_point')
     return refuse(res, 400, 'not_a_pickup_option', 'This delivery option is not a pickup-point option of this cart.')
 
-  let search
+  let place: ReturnType<typeof pickupSearchFor>
   try {
-    const searched = postalCode !== undefined || city !== undefined
-    search = checkPickupSearch({
-      country_code: address.country_code,
-      postal_code: searched ? postalCode : address.postal_code ?? undefined,
-      city: searched ? city : address.city ?? undefined,
-    })
+    place = pickupSearchFor(given, address)
   }
   catch (error) {
     if (error instanceof BoxtalPickupPointError)
@@ -100,11 +99,11 @@ export async function GET(req: MedusaRequest<unknown, PickupPointsQuery>, res: M
 
   const serving = offersServing(offers, address.country_code).map(entry => entry.offer)
   const several = offers.length > 1
-  let results: PickupOfferSearchResult[]
+  let found: PickupOffersSearch & { search: BoxtalPickupSearch }
   let prices: Price[]
   try {
-    [results, prices] = await Promise.all([
-      module.pickupPoints().searchOffers({ offers: serving, search, caller: cartId }),
+    [found, prices] = await Promise.all([
+      searchAround(module.pickupPoints(), { ...place, offers: serving, caller: cartId }),
       Promise.all(serving.map(offer => priceFor(req, cartId, optionId, several ? { offer_code: offer.code } : {}))),
     ])
   }
@@ -114,6 +113,7 @@ export async function GET(req: MedusaRequest<unknown, PickupPointsQuery>, res: M
     throw error
   }
 
+  const { offers: results, search, streetFound } = found
   const amountOf = (index: number) => {
     const price = prices[index]!
     return price.kind === 'priced' ? price.amount : null
@@ -152,7 +152,29 @@ export async function GET(req: MedusaRequest<unknown, PickupPointsQuery>, res: M
   })
     .sort((a, b) => (a.distance_m ?? Number.POSITIVE_INFINITY) - (b.distance_m ?? Number.POSITIVE_INFINITY) || a.amount - b.amount)
     .slice(0, max)
-  res.json({ pickup_points: points, search, offers: summaries })
+  res.json({ pickup_points: points, search, offers: summaries, ...(streetFound === undefined ? {} : { street_found: streetFound }) })
+}
+
+/**
+ * The offers' points around the place. Boxtal looks for a street inside the
+ * postcode it is given, so a street named alone that the delivery address's
+ * postcode does not have is looked for again in the whole town. When the cart
+ * has no search left for that, the points already found are answered.
+ */
+async function searchAround(points: BoxtalPickupPoints, input: { offers: BoxtalOffer[], search: BoxtalPickupSearch, streetOnly: boolean, caller: string }): Promise<PickupOffersSearch & { search: BoxtalPickupSearch }> {
+  const { offers, search, streetOnly, caller } = input
+  const found = await points.searchOffers({ offers, search, caller })
+  const { postal_code: postalCode, ...town } = search
+  if (streetOnly && found.streetFound === false && postalCode && town.city) {
+    const wider = await points.searchOffers({ offers, search: town, caller }).catch((error: unknown) => {
+      if (error instanceof BoxtalPickupPointError)
+        return undefined
+      throw error
+    })
+    if (wider?.streetFound)
+      return { ...wider, search: town }
+  }
+  return { ...found, search }
 }
 
 /**

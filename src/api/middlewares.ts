@@ -1,8 +1,8 @@
-import { defineMiddlewares, validateAndTransformBody, validateAndTransformQuery } from '@medusajs/framework/http'
+import { defineMiddlewares, validateAndTransformBody } from '@medusajs/framework/http'
 import { GUARDED_ROUTES } from './guarded-routes'
 import { guardRoute } from './guards'
 import { hideBoxtalFulfillmentData } from './store-orders'
-import { EmptyBody, PickupPointsQuery, ResolveBoxtalPurchaseBody } from './validators'
+import { EmptyBody, PickupPointsBody, ResolveBoxtalPurchaseBody } from './validators'
 
 // The plugin's admin routes. Medusa authenticates every /admin route (session,
 // bearer token or secret API key) before these run. The webhook route is
@@ -34,8 +34,8 @@ export default defineMiddlewares({
       // The pickup points of a cart's pickup option (the publishable key is
       // required, as on every Store API route).
       matcher: '/store/boxtal/pickup-points',
-      method: ['GET'],
-      middlewares: [validateAndTransformQuery(PickupPointsQuery, {})],
+      method: ['POST'],
+      middlewares: [validateAndTransformBody(PickupPointsBody)],
     },
     {
       matcher: '/hooks/boxtal',

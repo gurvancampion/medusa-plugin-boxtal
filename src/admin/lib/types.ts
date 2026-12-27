@@ -15,7 +15,7 @@ export interface BoxtalPickupPoint {
   latitude: number | null
   longitude: number | null
   opening_hours: { day: string, periods: { opens: string, closes: string }[] }[]
-  search: { country_code: string, postal_code: string | null, city: string | null }
+  search: { country_code: string, street: string | null, postal_code: string | null, city: string | null }
   verified_at: string
 }
 

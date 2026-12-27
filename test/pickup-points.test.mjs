@@ -17,10 +17,11 @@ const {
   deliveryAddressFingerprint,
   normaliseParcelPoints,
   pickupMatchesAddress,
+  pickupSearchFor,
   readPickupMethodData,
   validateBoxtalPluginOptions,
 } = require('../.medusa/server/src/boxtal/index.js')
-const { standInParcelPoints, standInParcelPointCode } = require('../.medusa/server/src/stand-in/index.js')
+const { standInParcelPoints, standInParcelPointCode, standInStreetIndex } = require('../.medusa/server/src/stand-in/index.js')
 const { validateCartForBoxtal, boxtalShippingOptionsContext } = require('../.medusa/server/src/workflows/hooks/handlers.js')
 
 const PICKUP = {
@@ -193,6 +194,50 @@ describe('a search', () => {
   })
 })
 
+it('searches a city whose name starts with an apostrophe', () => {
+  for (const city of ['\'s-Hertogenbosch', '’s-Gravenhage', '‘s-Gravenhage'])
+    assert.equal(checkPickupSearch({ country_code: 'nl', city }).city, city)
+  assert.throws(() => checkPickupSearch({ country_code: 'nl', city: '\'' }), error => error.code === 'invalid_search')
+})
+
+describe('the street of a search', () => {
+  const address = {
+    address_1: ' 12  rue Imaginaire ',
+    postal_code: '75004',
+    city: 'Paris',
+    country_code: 'fr',
+  }
+
+  it('is tidied, never refused, and does not stand for a postcode or a city', () => {
+    assert.equal(checkPickupSearch({ country_code: 'fr', street: ' 12 bis,\n rue "X" / <b> ', postal_code: '75004' }).street, '12 bis, rue "X" / <b>')
+    assert.equal(checkPickupSearch({
+      country_code: 'fr',
+      street: 'x'.repeat(500),
+      postal_code: '75004',
+    }).street.length, 160)
+    assert.deepEqual(checkPickupSearch({ country_code: 'fr', street: '  ', postal_code: '75004' }), { country_code: 'fr', postal_code: '75004' })
+    assert.throws(() => checkPickupSearch({ country_code: 'fr', street: '12 rue Imaginaire' }), error => error.code === 'invalid_search')
+  })
+
+  it('is the delivery address\'s when no place is named, and a street named alone is in its town', () => {
+    const own = {
+      country_code: 'fr',
+      street: '12 rue Imaginaire',
+      postal_code: '75004',
+      city: 'Paris',
+    }
+    assert.deepEqual(pickupSearchFor({}, address), { search: own, streetOnly: false })
+    assert.deepEqual(pickupSearchFor({ street: '2 rue du Modèle' }, address), {
+      search: { ...own, street: '2 rue du Modèle' },
+      streetOnly: true,
+    })
+    // A place named without a street: none is added.
+    assert.deepEqual(pickupSearchFor({ postal_code: '75004', city: 'Paris' }, address).search, { country_code: 'fr', postal_code: '75004', city: 'Paris' })
+    assert.deepEqual(pickupSearchFor({ street: 'Place Fictive', city: 'Lyon' }, address).search, { country_code: 'fr', street: 'Place Fictive', city: 'Lyon' })
+    assert.deepEqual(pickupSearchFor({}, { ...address, address_1: null }).search, { country_code: 'fr', postal_code: '75004', city: 'Paris' })
+  })
+})
+
 describe('the delivery address fingerprint', () => {
   const address = {
     address_1: '1 rue Imaginaire',
@@ -261,6 +306,7 @@ describe('the cached, throttled search', () => {
             countryIsoCode: query.countryIsoCode,
             postalCode: query.postalCode,
             city: query.city,
+            street: query.street,
           }),
         }
       },
@@ -327,18 +373,29 @@ describe('the cached, throttled search', () => {
     await points.search({ offer: PICKUP, search, caller: 'a' })
   })
 
-  it('checks a point for a label purchase whatever the visitors\' searches used up, and for a buyer within the limits', async () => {
+  it('checks a point for a label purchase whatever the visitors\' searches used up, counting it, and for a buyer within the limits', async () => {
+    let now = 0
     const source = reader()
-    const points = new BoxtalPickupPoints(source, { cacheTtlMs: 0, globalPerMinute: 2 }, { now: () => 0 })
-    const check = { offer: PICKUP, search, code: standInParcelPointCode('FR', '75004', 0) }
+    const points = new BoxtalPickupPoints(source, { cacheTtlMs: 0, globalPerMinute: 2 }, {
+      now: () => now,
+    })
+    const check = {
+      offer: PICKUP,
+      search,
+      code: standInParcelPointCode('FR', '75004', 0),
+    }
     await points.search({ offer: PICKUP, search, caller: 'cart_1' })
+    now = 30_000
     await points.search({ offer: PICKUP, search, caller: 'cart_2' })
 
     await assert.rejects(points.find(check), error => error.code === 'throttled')
     assert.equal((await points.find({ ...check, forPurchase: true })).code, check.code)
     assert.equal(source.calls.length, 3)
-    // It uses up nothing of the visitors' limit, and frees nothing.
-    await assert.rejects(points.search({ offer: PICKUP, search, caller: 'cart_3' }), error => error.code === 'throttled')
+    // It counts: when the first search is a minute old, two requests are still in the minute.
+    now = 60_000
+    await assert.rejects(points.search({ offer: PICKUP, search, caller: 'cart_3' }), error => error.code === 'throttled' && error.retryAfterSeconds === 30)
+    now = 90_000
+    await points.search({ offer: PICKUP, search, caller: 'cart_3' })
   })
 
   it('checks a point for a label purchase while the searches wait after a refusal of Boxtal', async () => {
@@ -386,6 +443,97 @@ describe('the cached, throttled search', () => {
     assert.equal(warnings.length, 4)
   })
 
+  describe('with a street', () => {
+    const offers = ['MONR-CpourToi', 'CHRP-Chrono2ShopDirect'].map(code => DEFAULT_CATALOGUE.find(entry => entry.code === code))
+    const at = street => ({ ...search, city: 'Paris', street })
+
+    it('sends it as one line, orders the points from it, and keeps each street apart in the cache', async () => {
+      const source = reader()
+      const points = new BoxtalPickupPoints(source)
+      const streets = ['10 rue Imaginaire', '200 rue Imaginaire']
+      const firsts = []
+      for (const street of streets) {
+        const found = await points.searchOffers({
+          offers,
+          search: at(street),
+        })
+        assert.equal(found.streetFound, true)
+        firsts.push(found.offers[0].points[0].code)
+      }
+      assert.deepEqual(firsts, streets.map(street => standInParcelPointCode('FR', '75004', standInStreetIndex(street))))
+      assert.notEqual(firsts[0], firsts[1])
+      assert.deepEqual(source.calls[0], {
+        shippingOfferCode: 'MONR-CpourToi',
+        operationType: 'ARRIVAL',
+        countryIsoCode: 'FR',
+        postalCode: '75004',
+        city: 'Paris',
+        street: '10 rue Imaginaire',
+      })
+      // Two offers per street, and one search without a street, shared by both.
+      assert.equal(source.calls.length, 5)
+      assert.equal(source.calls.filter(call => call.street === undefined).length, 1)
+
+      const chosen = await points.find({
+        offer: PICKUP,
+        search: at(streets[1]),
+        code: firsts[1],
+      })
+      assert.equal(chosen.code, firsts[1])
+      assert.equal(source.calls.at(-1).street, streets[1])
+    })
+
+    it('says when Boxtal does not know it, and answers the points around the postcode', async () => {
+      const points = new BoxtalPickupPoints(reader())
+      const found = await points.searchOffers({
+        offers,
+        search: at('12 rue Introuvable'),
+      })
+      assert.equal(found.streetFound, false)
+      const around = await points.searchOffers({
+        offers,
+        search: { ...search, city: 'Paris' },
+      })
+      assert.equal('streetFound' in around, false)
+      assert.deepEqual(found.offers.map(result => result.points), around.offers.map(result => result.points))
+    })
+
+    it('tells it from whichever carrier answers points, at one more request per town, and says nothing when none does', async () => {
+      const failed = status => new BoxtalApiError('GET', '/x', status, {})
+      for (const first of [
+        'no point',
+        failed(500),
+        failed(422),
+      ]) {
+        const source = reader()
+        const answer = source.searchParcelPoints
+        source.searchParcelPoints = async (query) => {
+          const body = await answer(query)
+          if (query.shippingOfferCode !== 'MONR-CpourToi')
+            return body
+          if (first instanceof Error)
+            throw first
+          return {
+            status: 200,
+            content: [],
+          }
+        }
+        const points = new BoxtalPickupPoints(source)
+        const found = async street => (await points.searchOffers({
+          offers,
+          search: at(street),
+        })).streetFound
+        assert.equal(await found('12 rue Introuvable'), false)
+        assert.equal(await found('10 rue Imaginaire'), true)
+        assert.equal(source.calls.filter(call => call.street === undefined).length, 1)
+        assert.equal((await points.searchOffers({
+          offers: offers.slice(0, 1),
+          search: at('12 rue Introuvable'),
+        })).streetFound, undefined)
+      }
+    })
+  })
+
   describe('with several carriers', () => {
     const offer = code => DEFAULT_CATALOGUE.find(entry => entry.code === code)
     const MONR = offer('MONR-CpourToi')
@@ -410,7 +558,7 @@ describe('the cached, throttled search', () => {
       }
       return source
     }
-    const byOffer = results => Object.fromEntries(results.map(result => [
+    const byOffer = found => Object.fromEntries(found.offers.map(result => [
       result.offer.code,
       result.error ? result.error.code : result.points.length,
     ]))
@@ -441,11 +589,11 @@ describe('the cached, throttled search', () => {
         caller: 'cart_2',
       })
       assert.deepEqual(byOffer(bordeaux), { 'MONR-CpourToi': 'unavailable', 'CHRP-Chrono2ShopDirect': 8, 'POFR-ColissimoPickupStation': 8 })
-      assert.equal(bordeaux[0].error.retryAfterSeconds, 14)
+      assert.equal(bordeaux.offers[0].error.retryAfterSeconds, 14)
       assert.deepEqual(source.calls.slice(before).map(call => call.shippingOfferCode).sort(), ['CHRP-Chrono2ShopDirect', 'POFR-ColissimoPickupStation'])
 
       // The check of a Chronopost point goes through; a Mondial Relay one waits.
-      const chosen = bordeaux[1].points[2]
+      const chosen = bordeaux.offers[1].points[2]
       assert.equal((await points.find({
         offer: CHRP,
         search: { country_code: 'fr', postal_code: '33000' },

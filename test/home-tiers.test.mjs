@@ -290,6 +290,22 @@ describe('a home option of several offers', () => {
     })
   })
 
+  // Medusa 2.25.2 prices a method it adds once, with what the caller sent, and
+  // keeps that amount: the offer named must be the one priced already then.
+  it('prices what the caller sends, only the offer named, before any data is stored', async () => {
+    const lyon = context('fr', '69001')
+    const price = await live.calculatePrice(standard, { offer_code: 'POFR-ColissimoAccess' }, lyon)
+    assert.equal(price.calculated_amount, quote('POFR-ColissimoAccess', 'FR', '69001'))
+    assert.equal(price.boxtal_offer.offer_code, 'POFR-ColissimoAccess')
+    assert.equal((await live.calculatePrice(standard, { offer_code: 'CHRP-Chrono13' }, lyon)).calculated_amount, undefined)
+
+    // An option of one home offer sells that one, whatever the caller names.
+    const { offers: _offers, ...shared } = standard
+    const single = { ...shared, id: 'MONR-DomicileFrance', offer_code: 'MONR-DomicileFrance' }
+    const own = await live.calculatePrice(single, { offer_code: 'POFR-ColissimoAccess' }, lyon)
+    assert.equal(own.calculated_amount, quote('MONR-DomicileFrance', 'FR', '69001'))
+  })
+
   it('refuses a named offer the option does not have, does not serve the country with, or Boxtal does not quote', async () => {
     const refused = async (option, offer_code, cart) => {
       await assert.rejects(live.validateFulfillmentData(option, { offer_code, offer_chosen: true }, cart), /not offered for the delivery address/)
