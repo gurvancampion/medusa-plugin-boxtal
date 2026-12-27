@@ -25,7 +25,7 @@ Ship [Medusa](https://medusajs.com) v2 orders with [Boxtal](https://www.boxtal.c
 
 | | |
 |---|---|
-| Medusa | **2.23.2** or **2.25.2**: the two versions it was tried on, and the only ones `peerDependencies` accept |
+| Medusa | **2.23.2**, **2.25.2** or **2.25.5**: the versions it was tried on, and the only ones `peerDependencies` accept |
 | Node | 24.15 or later in the 24 line |
 | Database | Postgres, through Medusa's Postgres locking provider (below) |
 | Boxtal | An API v3 application (access key, secret key). For live prices, API v1 keys too |
@@ -146,7 +146,7 @@ All of it is Medusa's Store API, plus one route for the points.
 | Price one | `POST /store/shipping-options/:id/calculate` with `{ "cart_id" }`. The answer's `calculated_price` also names the offer (`boxtal_offer`) and the carriers quoted (`boxtal_offers`) |
 | Find pickup points | `POST /store/boxtal/pickup-points` with `{ "cart_id", "shipping_option_id" }`: around the delivery address, or around the `street`, `postal_code` and `city` you add |
 | Choose | `POST /store/carts/:id/shipping-methods` with `{ "option_id" }`; for a point, add `"data": { "pickup_point_code", "offer_code", "pickup_point_search" }`, the last being the `search` of the answer, unchanged |
-| Complete | `POST /store/carts/:id/complete`. A 400 with `"code": "boxtal_delivery_refused"` means one thing: send the buyer back to choose a delivery |
+| Complete | `POST /store/carts/:id/complete`. A 400 with `"code": "boxtal_delivery_refused"` means one thing: send the buyer back to choose a delivery. Medusa's JS SDK gives it as `code` on the error it throws, from 2.24 on |
 
 The buyer's phone number is needed on the shipping address: Boxtal refuses a label without it. Details and answers: [docs/storefront.md](docs/storefront.md).
 

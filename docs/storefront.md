@@ -100,6 +100,6 @@ Labels are not concerned: the check made when your staff buy one counts in all, 
 { "type": "not_allowed", "code": "boxtal_delivery_refused", "message": "…" }
 ```
 
-Whatever the reason (option retired, country no longer served, stale point, offer no longer quoted, Boxtal switched off), send the buyer back to the delivery step. Test the code (`BOXTAL_DELIVERY_REFUSED_CODE`), never the message: it is English and may change. Medusa's JS SDK keeps only an error's status and message, so read the code from the response body yourself.
+Whatever the reason (option retired, country no longer served, stale point, offer no longer quoted, Boxtal switched off), send the buyer back to the delivery step. Test the code (`BOXTAL_DELIVERY_REFUSED_CODE`), never the message: it is English and may change. Medusa's JS SDK gives it as `code` on the error it throws (`FetchError`) from 2.24 on; with 2.23.2, read it from the response body yourself.
 
 The order is not created and nothing is paid. When Boxtal merely quotes another price, or does not answer, the cart completes at the price the buyer agreed to. The check can cost one quotation request per Boxtal method.

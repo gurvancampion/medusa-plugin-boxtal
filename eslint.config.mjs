@@ -46,6 +46,13 @@ export default antfu(
       'no-console': 'off',
     },
   },
+  // Medusa wants a workflow's constructor to be a plain function.
+  {
+    files: ['src/workflows/label-workflows.ts'],
+    rules: {
+      'prefer-arrow-callback': 'off',
+    },
+  },
   // The unit tests run on Node's own test runner, with no framework to install.
   {
     files: ['test/**/*.mjs'],

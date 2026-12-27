@@ -41,7 +41,7 @@ Medusa's own buttons and routes can cancel, ship or deliver a fulfilment while i
 | `POST /admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered` | The same |
 | `POST /admin/workflows-executions/:workflow_id/run` | For the seven workflows that write a fulfilment, whenever the body names a Boxtal one (409 `boxtal_fulfillment_protected`) |
 
-These are every route of Medusa 2.23.2 that reaches a fulfilment's cancellation, shipment or delivery, and the same list holds in 2.25.2. Other fulfilments go through untouched.
+These are every route of Medusa 2.23.2 that reaches a fulfilment's cancellation, shipment or delivery, and the same list holds in 2.25.2 and 2.25.5. The two routes 2.25.3 added, `POST /admin/workflows-executions/:workflow_id/cancel` and `…/compensation/retry`, act on a stored execution, and Medusa stores none of those seven workflows. Other fulfilments go through untouched.
 
 This protects from accidents, not from an administrator who means harm, nor from your own code: a script or a subscriber that runs those workflows directly is not guarded. Even then the provider refuses to cancel a label that is live, and no second label is bought while one is.
 
@@ -55,4 +55,4 @@ The plugin takes Medusa's Locking Module with keys of its own: `boxtal:label:<or
 
 Every wait is bounded, and the waiters of one process queue in memory, so that they never use up the database connections.
 
-Medusa's own order workflows lock the order's id instead, for two seconds at most: the delivery on both versions, the creation, cancellation and shipment of a fulfilment too since 2.25. When another action holds that lock, the plugin's shipment or delivery fails, is noted on the panel, and the job does it later.
+Medusa's own order workflows lock the order's id instead, for two seconds at most: the delivery on every version, the creation, cancellation and shipment of a fulfilment too since 2.25. When another action holds that lock, the plugin's shipment or delivery fails, is noted on the panel, and the job does it later.

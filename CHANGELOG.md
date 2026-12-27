@@ -4,7 +4,7 @@ The format is that of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), 
 
 ## [0.1.0] - Unreleased
 
-The first public version. Tried on Medusa 2.23.2 and 2.25.2, and against Boxtal's test environment only.
+The first public version. Tried on Medusa 2.23.2, 2.25.2 and 2.25.5, and against Boxtal's test environment only.
 
 ### Added
 

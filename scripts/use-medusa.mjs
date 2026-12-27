@@ -1,11 +1,11 @@
 // Points the development dependencies at another Medusa version, to try the
-// plugin on it: `node scripts/use-medusa.mjs 2.25.2 && pnpm install --no-frozen-lockfile`.
+// plugin on it: `node scripts/use-medusa.mjs 2.25.5 && pnpm install --no-frozen-lockfile`.
 // Changes package.json and integration-tests/package.json: do not commit that.
 import { readFileSync, writeFileSync } from 'node:fs'
 import process from 'node:process'
 
 /** The `@medusajs/ui` that each Medusa version's dashboard uses. */
-const UI = { '2.23.2': '4.3.2', '2.25.2': '4.3.9' }
+const UI = { '2.23.2': '4.3.2', '2.25.2': '4.3.9', '2.25.5': '4.3.12' }
 
 const version = process.argv[2]
 if (!Object.hasOwn(UI, version ?? '')) {
