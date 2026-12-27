@@ -4,7 +4,33 @@ Boxtal shipping for any Medusa v2 shop, on Medusa's own fulfilment records. What
 
 This repository is public: nothing about any particular shop in the code, tests or texts.
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing code: the commands, the rules and where things are. Two of its rules cost money when broken: no test or trial run reaches Boxtal (use the stand-in), and a purchase is never sent again.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing code: the commands and the rules. Two of its rules cost money when broken: no test or trial run reaches Boxtal (use the stand-in), and a purchase is never sent again.
+
+## Folders
+
+```text
+src/
+├── boxtal/              Boxtal's API clients and the plugin's data: pure TypeScript, no Medusa import
+├── providers/boxtal/    The fulfilment provider: options, live prices, the check of a chosen point
+├── modules/boxtal/      The module that holds the plugin's options
+├── workflows/
+│   ├── label/           Buying, cancelling and reading back a label; events; native updates
+│   ├── hooks/           The handlers of Medusa's workflow hooks
+│   └── label-workflows.ts   The workflows that the admin routes run
+├── api/
+│   ├── admin/boxtal/    The order panel's routes
+│   ├── store/boxtal/    The pickup point search
+│   ├── hooks/boxtal/    Boxtal's webhook
+│   └── guarded-routes.ts    Medusa's own routes that must not touch a Boxtal fulfilment
+├── admin/               The panel on the order page
+├── jobs/                The scheduled read-back of labels
+├── lib/                 Small helpers for locks and requests
+└── stand-in/            A local Boxtal for tests and development
+test/                    Unit tests, on Node's own runner
+integration-tests/       A bare Medusa application with the plugin
+scripts/                 Try another Medusa version; check what npm would publish
+docs/                    Reference pages for shops, decisions (adr/), agent setup (agents/)
+```
 
 ## Agent skills
 

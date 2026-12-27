@@ -28,14 +28,7 @@ pnpm check:pack     # what npm would publish
 
 ## Where things are
 
-| Folder | |
-|---|---|
-| `src/boxtal/` | Boxtal's API and the plugin's data: pure TypeScript, no Medusa import |
-| `src/providers/boxtal/`, `src/modules/boxtal/` | The fulfilment provider, the module that holds the options |
-| `src/workflows/` | Label actions, events, read-backs, native updates; the handlers of Medusa's hooks |
-| `src/api/`, `src/jobs/`, `src/admin/` | Routes and middlewares, the scheduled read-back, the order page's panel |
-| `src/stand-in/` | The stand-in |
-| `test/`, `integration-tests/` | Unit tests; a bare Medusa application with the plugin |
+The folder tree is in [AGENTS.md](AGENTS.md#folders).
 
 ## Another Medusa version
 
